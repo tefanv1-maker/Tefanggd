@@ -1,0 +1,6 @@
+{
+  "name": "วงจรนีออน",
+  "description": "เกมปริศนาหมุนท่อเชื่อมวงจรไฟฟ้านีออนภาษาไทยแบบออฟไลน์เต็มรูปแบบ พร้อมโหมดผ่อนคลาย โหมดท้าทาย โหมดจับเวลา และสถิติในเครื่อง",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

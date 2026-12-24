@@ -1,0 +1,109 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 30 &&
+             data.avatarId is int &&
+             data.avatarId >= 0 &&
+             data.avatarId <= 11 &&
+             data.totalScore is int &&
+             data.totalScore >= 0 &&
+             data.totalScore <= 100000000 &&
+             data.highestLevel is int &&
+             data.highestLevel >= 1 &&
+             data.highestLevel <= 10000 &&
+             data.circuitsSolved is int &&
+             data.circuitsSolved >= 0 &&
+             data.circuitsSolved <= 1000000 &&
+             data.rankTitle is string &&
+             data.rankTitle.size() >= 1 &&
+             data.rankTitle.size() <= 50 &&
+             data.relaxLevel is int &&
+             data.relaxLevel >= 1 &&
+             data.relaxLevel <= 10000 &&
+             data.challengeLevel is int &&
+             data.challengeLevel >= 1 &&
+             data.challengeLevel <= 10000 &&
+             data.timeAttackBestScore is int &&
+             data.timeAttackBestScore >= 0 &&
+             data.timeAttackBestScore <= 10000000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      // Authenticated players can read individual non-PII game profiles and query Top 20 leaderboard
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() &&
+                     request.query.limit != null &&
+                     request.query.limit <= 20 &&
+                     resource.data.totalScore >= 0;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'avatarId', 'totalScore',
+                         'highestLevel', 'circuitsSolved', 'rankTitle',
+                         'relaxLevel', 'challengeLevel', 'timeAttackBestScore',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'avatarId', 'totalScore',
+                         'highestLevel', 'circuitsSolved', 'rankTitle',
+                         'relaxLevel', 'challengeLevel', 'timeAttackBestScore',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Update display name or avatar
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarId', 'updatedAt']) ||
+                         // Action: Save level/game progress stats
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'totalScore', 'highestLevel', 'circuitsSolved', 'rankTitle',
+                           'relaxLevel', 'challengeLevel', 'timeAttackBestScore', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId;
+    }
+  }
+}
